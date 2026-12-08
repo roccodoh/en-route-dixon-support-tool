@@ -1,0 +1,9 @@
+# Presenter cheat sheet
+
+1. **Select Start demo** on the En Route Dixon Support Tool introduction screen. Point out AAL123 on J4-20 and DAL452 southwest of MHZ. The left display is the R-side scope. The right display is the D-side Aircraft List. The clock is running. Watch the targets update every three simulated seconds.
+2. **Review the point-out.** At 00:30, a purple `[PVD 67]` appears beside AAL123. Click the tag to open the point-out request. Choose NO, show that the purple text remains, then reopen it and choose YES. The text turns yellow and a centered P appears above AAL123. The simulated transmission awaits approval. The track stops short of the boundary.
+3. **Review the MOA routing.** At 01:00, N573MD appears near KJAN at 100. At 01:15, click `[MOA]`. Read the active area and the alternative via SQS. After YES, point to the teal `[MHZ..SQS..IGB]` in the Route field. The R-side still has to issue a clearance. The aircraft continues on its original simulated track.
+4. **Initiate the handoff.** At 02:15, click DAL452’s `[HO H40]` and choose YES. The purple advisory disappears. On the radar, read the third line aloud as “three one five, zero, dash H four zero.” Point to the separate R on its left and KIAH immediately below. Acceptance by H40 is still pending.
+5. **Finish at 03:00.** The final states stay visible. The D-side reviews aircraft-specific recommendations, and the controller retains authority over coordination and clearances. These are scripted classroom actions.
+
+**During discussion**, Review hold freezes the exercise. NO, the close button and Escape dismiss the current popup. Click the same purple text to reopen it. Between decisions, Next event advances to the next presentation moment. Use **2× speed** to double playback and press it again for 1×. Reset returns the workstation to Ready at 1×.
