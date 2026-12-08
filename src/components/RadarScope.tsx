@@ -3,16 +3,21 @@ import type { Track, Point } from '../simulation/config'
 export interface Target {
   flight: Track
   position: Point
+  heading: number
   pvd?: boolean
   handoff?: boolean
 }
 
-function DataBlock({ flight: f, position: [x, y], pvd, handoff }: Target) {
-  const [dx, dy] = f.label
+function DataBlock({ flight: f, position: [x, y], heading, pvd, handoff }: Target) {
+  let [dx, dy] = f.label
+  if (f.id === 'n573') {
+    // Keep the revised track's block on-scope near IGB and clear of N84KT near SQS.
+    if (x > 805) dx = -73
+    else if (y < 400 && x < 530) dx = 32
+  }
   const line = 17
   const endX = dx > 0 ? dx - 11 : dx + 52
   const endY = dy > 0 ? dy - 14 : dy + 2 * line
-  const vector = (Math.atan2(f.to[1] - f.from[1], f.to[0] - f.from[0]) * 180) / Math.PI
   return (
     <g
       className="target"
@@ -24,7 +29,7 @@ function DataBlock({ flight: f, position: [x, y], pvd, handoff }: Target) {
         <rect x="-2" y="-14" width={handoff ? 83 : 71} height="51" />
         <rect x="-2" y="37" width="44" height="17" />
       </g>
-      <g transform={`rotate(${vector})`} className="target-symbol">
+      <g transform={`rotate(${heading})`} className="target-symbol">
         <path d="M-2 -3L3 0 -2 3 -4 0Z M3 0H11" />
         <path className="history" d="M-6 -3L-8 3M-10 -2.6L-12 2.6M-14 -2L-16 2" />
       </g>

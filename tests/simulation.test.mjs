@@ -9,12 +9,19 @@ import {
   distanceToH40,
   owner,
 } from '../src/simulation/engine.ts'
-import { departure, flights, h40Boundary, timing } from '../src/simulation/config.ts'
+import {
+  departure,
+  flights,
+  h40Boundary,
+  meridianWest,
+  rerouteFixes,
+  timing,
+} from '../src/simulation/config.ts'
 
 const start = () => run(initial(), { type: 'start' })
 const next = (s) => run(s, { type: 'next' })
 const tick = (s, ms) => run(s, { type: 'tick', ms })
-const decide = (s, type, kind = s.pending) => run(s, { type, kind, id: owner[kind] })
+const decide = (s, type, kind = s.pending[0]) => run(s, { type, kind, id: owner[kind] })
 const accept = (s) => decide(decide(s, 'open'), 'yes')
 const pvd = () => next(start())
 const spawn = () => next(accept(pvd()))
@@ -60,19 +67,18 @@ test('pause preserves partial scan and resume advances once', () => {
 })
 test('projected boundary approach posts a clickable PVD at 20 simulated NM', () => {
   const before = tick(start(), 29999)
-  assert.equal(before.pending, null)
+  assert.deepEqual(before.pending, [])
   assert.ok(remainingNm(before.elapsed) > 20)
   const s = tick(before, 1)
   assert.equal(remainingNm(s.elapsed), 20)
   assert.equal(s.dialog, null)
   assert.equal(track(s, 'aal').advisory, 'pvd')
   assert.equal(decide(s, 'yes'), s)
-  assert.deepEqual(tick(start(), 900000), s)
   const closed = decide(decide(s, 'open'), 'close')
-  assert.equal(tick(closed, 900000), closed)
-  assert.equal(next(closed), closed)
+  assert.equal(tick(closed, 6000).elapsed, 36000)
+  assert.equal(next(closed).elapsed, 60000)
   assert.equal(closed.dialog, null)
-  assert.equal(closed.pending, 'pvd')
+  assert.deepEqual(closed.pending, ['pvd'])
   assert.equal(closed.pvdStatus, 'none')
   assert.equal(track(closed, 'aal').pvd, false)
   assert.equal(decide(closed, 'yes'), closed)
@@ -96,20 +102,27 @@ test('separate KJAN departure event at 60 s, MOA lookahead at 75 s', () => {
   assert.equal(row.flight.altitude, '100')
   assert.equal(row.flight.filedRoute, 'KJAN./.MHZ.V245.IGB..KCBM')
   assert.deepEqual(row.position, departure.from)
-  assert.equal(s.pending, null)
-  assert.equal(tick(s, 14999).pending, null)
+  assert.deepEqual(s.pending, [])
+  assert.deepEqual(tick(s, 14999).pending, [])
   assert.equal(moa().elapsed, 75000)
-  assert.equal(moa().pending, 'moa')
+  assert.deepEqual(moa().pending, ['moa'])
   assert.equal(moa().dialog, null)
 })
-test('MOA dismissal retains filed route and gates H40 indefinitely', () => {
-  const s = decide(decide(moa(), 'open'), 'close')
-  assert.equal(s.routing.entered, null)
-  assert.equal(s.pending, 'moa')
-  assert.equal(tick(s, 900000), s)
-  assert.equal(next(s), s)
-  assert.equal(track(s, 'dal').handoff, false)
+test('all unresolved advisories coexist and remain actionable after the clock ends', () => {
+  const openPvd = decide(pvd(), 'open', 'pvd')
+  const later = tick(openPvd, 900000)
+  assert.equal(later.mode, 'ended')
+  assert.equal(later.elapsed, timing.durationMs)
+  assert.deepEqual(later.pending, ['pvd', 'moa', 'handoff'])
+  assert.equal(later.dialog, 'pvd')
+  assert.equal(decide(later, 'open', 'handoff'), later)
+  const declined = decide(later, 'close', 'pvd')
+  const amended = accept(declined)
+  assert.deepEqual(amended.pending, ['moa', 'handoff'])
+  assert.equal(tick(amended, 1000), amended)
+  assert.equal(decide(amended, 'open', 'handoff').dialog, 'handoff')
 })
+
 test('entered routing is distinct from filed and issued plan and does not turn the aircraft', () => {
   const s = moa(),
     amended = accept(s)
@@ -124,51 +137,99 @@ test('entered routing is distinct from filed and issued plan and does not turn t
     )
   assert.deepEqual(track(s, 'dal'), track(amended, 'dal'))
 })
-test('route acknowledgment records the entered amendment independently of the issued route and handoff', () => {
+test('route acknowledgment finalizes the route and starts movement on the next scan', () => {
   const amended = accept(moa())
   const open = (s) => run(s, { type: 'openRoute' })
   const acknowledge = (s) => run(s, { type: 'acknowledgeRoute' })
   const beforeEntry = moa()
   assert.equal(open(beforeEntry), beforeEntry)
   assert.equal(acknowledge(amended), amended)
-  const dialog = open(amended)
+  const dialog = open(tick(amended, 1500))
   assert.equal(dialog.dialog, 'route')
-  assert.deepEqual(decide(dialog, 'close', 'route'), amended)
-  const approaching = next(dialog)
-  assert.equal(approaching.pending, 'handoff')
-  assert.equal(approaching.elapsed, 135000)
-  const acknowledged = acknowledge(approaching)
-  assert.deepEqual(acknowledged, {
-    ...approaching,
-    dialog: null,
-    routing: { ...amended.routing, acknowledged: true },
-  })
-  assert.deepEqual(position(departure, acknowledged), position(departure, approaching))
-  assert.equal(acknowledge(acknowledged), acknowledged)
-  assert.deepEqual(run(acknowledged, { type: 'reset' }), initial())
+  const canceled = decide(dialog, 'close', 'route')
+  assert.deepEqual(canceled, tick(amended, 1500))
+  assert.deepEqual(
+    position(departure, tick(canceled, 1500)),
+    position(departure, tick(amended, 3000)),
+  )
+  const finalized = acknowledge(dialog)
+  const route = 'KJAN./.MHZ..SQS..IGB..KCBM'
+  assert.equal(finalized.routing.entered, route)
+  assert.equal(finalized.routing.issued, route)
+  assert.equal(finalized.dialog, null)
+  assert.equal(open(finalized), finalized)
+  assert.deepEqual(track(finalized, 'n573').position, track(dialog, 'n573').position)
+  assert.equal(track(finalized, 'n573').heading, track(dialog, 'n573').heading)
+  const firstScan = track(tick(finalized, 1500), 'n573')
+  assert.ok(firstScan.position[1] < track(dialog, 'n573').position[1])
+  assert.notEqual(firstScan.heading, track(dialog, 'n573').heading)
+  assert.deepEqual(run(finalized, { type: 'reset' }), initial())
 })
 
-test('H40 requires amendment and approach to southwestern segment', () => {
-  const s = accept(moa()),
-    before = tick(s, 57000),
-    event = handoff()
+function insideMeridian([x, y]) {
+  return meridianWest.reduce((inside, [ax, ay], i) => {
+    const [bx, by] = meridianWest[(i + 1) % meridianWest.length]
+    return ay > y !== by > y && x < ax + ((bx - ax) * (y - ay)) / (by - ay) ? !inside : inside
+  }, false)
+}
+
+test('early and late reroutes stay clear of Meridian West and fly via SQS and IGB to KCBM', () => {
+  const amended = accept(moa())
+  for (let delay = 0; delay <= 102000; delay += 3000) {
+    const dialog = run(tick(amended, delay), { type: 'openRoute' })
+    const cleared = run(dialog, { type: 'acknowledgeRoute' })
+    let previous = position(departure, cleared)
+    const reached = []
+    let headingAtIgb
+    for (let scan = 1; scan <= 500; scan++) {
+      const target = track({ ...cleared, elapsed: cleared.elapsed + scan * timing.scanMs }, 'n573')
+      const [x, y] = target.position
+      assert.ok(Math.hypot(x - previous[0], y - previous[1]) <= 1.75001)
+      for (let sample = 0; sample <= 10; sample++) {
+        const fraction = sample / 10
+        assert.equal(
+          insideMeridian([
+            previous[0] + fraction * (x - previous[0]),
+            previous[1] + fraction * (y - previous[1]),
+          ]),
+          false,
+          `reroute delay ${delay}, scan ${scan}`,
+        )
+      }
+      const fix = Object.keys(rerouteFixes).find(
+        (name) => String(rerouteFixes[name]) === String(target.position),
+      )
+      if (fix === 'IGB') headingAtIgb = target.heading
+      if (fix && !reached.includes(fix)) reached.push(fix)
+      if (fix === 'KCBM') break
+      previous = [x, y]
+    }
+    assert.deepEqual(reached, ['SQS', 'IGB', 'KCBM'])
+    assert.ok(Math.abs(headingAtIgb) < 5)
+  }
+})
+
+test('H40 posts at the configured time and proximity even while an earlier popup is open', () => {
+  const s = decide(moa(), 'open', 'moa')
+  const before = tick(s, 57000)
+  const event = next(before)
   assert.ok(distanceToH40(track(initial(), 'dal').position) > h40Boundary.triggerUnits)
-  assert.equal(before.pending, null)
+  assert.deepEqual(before.pending, ['moa'])
   assert.equal(event.elapsed, 135000)
   assert.ok(distanceToH40(track(event, 'dal').position) <= h40Boundary.triggerUnits)
-  assert.equal(event.pending, 'handoff')
-  assert.equal(event.dialog, null)
+  assert.deepEqual(event.pending, ['moa', 'handoff'])
+  assert.equal(event.dialog, 'moa')
 })
 test('handoff decision validates aircraft and dialog; initiates without changing CID', () => {
   const s = decide(handoff(), 'open')
   assert.equal(run(s, { type: 'yes', kind: 'handoff', id: 'aal' }), s)
   assert.equal(run(s, { type: 'yes', kind: 'moa', id: 'n573' }), s)
   const closed = decide(s, 'close')
-  assert.equal(closed.pending, 'handoff')
+  assert.deepEqual(closed.pending, ['handoff'])
   assert.equal(closed.handoffStatus, 'none')
   const done = accept(closed)
   assert.equal(done.handoffStatus, 'initiatedAwaitingAcceptance')
-  assert.equal(done.pending, null)
+  assert.deepEqual(done.pending, [])
   assert.equal(track(done, 'dal').flight.cid, '315')
   assert.deepEqual(track(done, 'aal'), track(s, 'aal'))
   assert.equal(track(done, 'dal').handoff, true)
@@ -191,7 +252,7 @@ test('manual advance while paused stops on each event without restarting the clo
   for (const kind of ['pvd', null, 'moa', 'handoff']) {
     s = next(s)
     assert.equal(s.mode, 'paused')
-    assert.equal(s.pending, kind)
+    assert.deepEqual(s.pending, kind ? [kind] : [])
     if (kind) s = accept(s)
     assert.equal(tick(s, 3000), s)
   }
@@ -203,8 +264,8 @@ test('ordinary clock playback completes all scenarios without manual advancing',
   const observed = []
   while (s.mode === 'running') {
     s = tick(s, 1000)
-    if (s.pending) {
-      observed.push([s.elapsed, s.pending, s.dialog])
+    if (s.pending.length) {
+      observed.push([s.elapsed, s.pending[0], s.dialog])
       s = accept(s)
     }
   }
@@ -227,9 +288,9 @@ test('2× playback scales wall time while scans, event gates and reset use simul
   )
   const pending = tick(fast, 14750)
   assert.equal(pending.elapsed, 30000)
-  assert.equal(pending.pending, 'pvd')
+  assert.deepEqual(pending.pending, ['pvd'])
   assert.equal(pending.dialog, null)
-  assert.equal(tick(pending, 90000), pending)
+  assert.equal(tick(pending, 90000).elapsed, 180000)
   const normal = run(accept(pending), { type: 'toggleSpeed' })
   assert.equal(tick(normal, 1000).elapsed, 31000)
   assert.equal(run(fast, { type: 'reset' }).speed, 1)

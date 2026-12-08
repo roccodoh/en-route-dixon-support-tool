@@ -535,9 +535,6 @@ footer .state {
   color: #d2d7c7;
   min-width: 8ch;
 }
-footer .hold {
-  color: #dfc990;
-}
 .screen-error:empty {
   display: none;
 }

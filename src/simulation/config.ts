@@ -68,7 +68,7 @@ export const flights: Track[] = [
     altitude: '070',
     speed: 152,
     code: '2456',
-    filedRoute: 'KMLU.V18.MHZ..KJAN',
+    filedRoute: 'KMLU./.V18.MHZ..KJAN',
     destination: 'KJAN',
     from: [101, 578],
     to: [155, 578],
@@ -149,9 +149,31 @@ export const pvdProjection = {
   stopNm: 4,
 }
 export const h40Boundary = { from: [146, 604] as Point, to: [216, 708] as Point, triggerUnits: 28 }
+export const meridianWest: readonly Point[] = [
+  [548, 334],
+  [882, 325],
+  [876, 381],
+  [884, 434],
+  [899, 482],
+  [802, 544],
+  [765, 542],
+  [722, 551],
+  [561, 532],
+  [553, 481],
+  [548, 459],
+  [554, 426],
+  [546, 405],
+]
+export const rerouteFixes = {
+  SQS: [472, 308],
+  IGB: [861, 294],
+  // Illustrative terminal position northeast of IGB.
+  KCBM: [877, 268],
+} as const
 export const reroute = {
   proposed: 'MHZ..SQS..IGB..KCBM',
-  prefix: 'KJAN./.',
-  embedded: '[MHZ..SQS..IGB]',
-  suffix: '..KCBM',
+  finalized: 'KJAN./.MHZ..SQS..IGB..KCBM',
+  amendment: 'KJAN./.[MHZ..SQS..IGB]..KCBM',
+  // Match the pace of the nearby DAL452 track on the scope.
+  unitsPerScan: 1.75,
 }

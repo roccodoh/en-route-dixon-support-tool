@@ -27,14 +27,14 @@ export default function App() {
     previousTick.current = now
   }, [])
   useEffect(() => {
-    if (s.mode !== 'running' || s.pending) return
+    if (s.mode !== 'running') return
     previousTick.current = performance.now()
     const interval = window.setInterval(tick, 100)
     return () => {
       window.clearInterval(interval)
       previousTick.current = null
     }
-  }, [s.mode, s.pending, tick])
+  }, [s.mode, tick])
   useEffect(() => {
     const change = () => setFull(Boolean(document.fullscreenElement))
     document.addEventListener('fullscreenchange', change)
@@ -68,9 +68,7 @@ export default function App() {
   const clock = '18' + time.replace(':', ' ')
   const kind = s.dialog
   const focusFlight = kind ? rows.find((r) => r.flight.id === owner[kind])?.flight : undefined
-  const status = s.pending
-    ? 'Review hold'
-    : { ready: 'Ready', running: 'Running', paused: 'Paused', ended: 'Complete' }[s.mode]
+  const status = { ready: 'Ready', running: 'Running', paused: 'Paused', ended: 'Complete' }[s.mode]
   const play = s.mode === 'ready' ? 'Start' : s.mode === 'paused' ? 'Resume' : 'Pause'
   return (
     <main>
@@ -108,7 +106,7 @@ export default function App() {
       </div>
       <footer aria-label="Presentation controls">
         <b>Presentation controls</b>
-        <span className={'state ' + (s.pending ? 'hold' : '')} role="status">
+        <span className="state" role="status">
           {status}
         </span>
         <time className="timer">
@@ -117,7 +115,7 @@ export default function App() {
         <button
           autoFocus
           className="primary"
-          disabled={s.mode === 'ended' || !!s.pending}
+          disabled={s.mode === 'ended'}
           onClick={() => {
             tick()
             dispatch({
@@ -139,7 +137,7 @@ export default function App() {
           2× speed
         </button>
         <button
-          disabled={s.mode === 'ready' || s.mode === 'ended' || !!s.pending}
+          disabled={s.mode === 'ready' || s.mode === 'ended'}
           onClick={() => dispatch({ type: 'next' })}
         >
           Next event

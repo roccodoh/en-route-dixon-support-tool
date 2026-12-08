@@ -1,4 +1,12 @@
-import { departure, flights, h40Boundary, pvdProjection, reroute, timing } from './config.ts'
+import {
+  departure,
+  flights,
+  h40Boundary,
+  pvdProjection,
+  reroute,
+  rerouteFixes,
+  timing,
+} from './config.ts'
 import type { Point, Track } from './config.ts'
 
 export type Notice = 'pvd' | 'moa' | 'handoff'
@@ -10,7 +18,7 @@ export interface State {
   speed: 1 | 2
   elapsed: number
   spawnedAt: number | null
-  pending: Notice | null
+  pending: Notice[]
   dialog: DialogKind | null
   pvdStatus: 'none' | 'sentAwaitingApproval'
   handoffStatus: 'none' | 'initiatedAwaitingAcceptance'
@@ -19,7 +27,7 @@ export interface State {
     proposed: string
     entered: string | null
     issued: string
-    acknowledged: boolean
+    clearance: { from: Point; scan: number } | null
   }
 }
 export function initial(): State {
@@ -28,7 +36,7 @@ export function initial(): State {
     speed: 1,
     elapsed: 0,
     spawnedAt: null,
-    pending: null,
+    pending: [],
     dialog: null,
     pvdStatus: 'none',
     handoffStatus: 'none',
@@ -37,7 +45,7 @@ export function initial(): State {
       proposed: reroute.proposed,
       entered: null,
       issued: departure.filedRoute,
-      acknowledged: false,
+      clearance: null,
     },
   }
 }
@@ -59,7 +67,7 @@ export function remainingNm(elapsed: number) {
   const p = pvdProjection
   return Math.max(p.stopNm, p.initialNm - Math.floor(elapsed / timing.scanMs) * p.closingNmPerScan)
 }
-export function position(f: Track, s: State): Point {
+function originalPosition(f: Track, s: State): Point {
   const time = scanTime(s.elapsed)
   if (f.id === owner.pvd) {
     const p = pvdProjection
@@ -79,6 +87,38 @@ export function position(f: Track, s: State): Point {
   }
   return interpolate(f.from, f.to, time / timing.durationMs)
 }
+function heading(from: Point, to: Point): number {
+  return (Math.atan2(to[1] - from[1], to[0] - from[0]) * 180) / Math.PI
+}
+
+function trackVector(f: Track, s: State): { position: Point; heading: number } {
+  const clearance = s.routing.clearance
+  if (f.id !== departure.id || !clearance || scanTime(s.elapsed) <= clearance.scan) {
+    return { position: originalPosition(f, s), heading: heading(f.from, f.to) }
+  }
+
+  const waypoints: Point[] = [rerouteFixes.SQS, rerouteFixes.IGB, rerouteFixes.KCBM]
+  // A late clearance needs a short westbound leg south of the MOA before turning north.
+  if (clearance.from[0] > 530) waypoints.unshift([530, clearance.from[1] - 15])
+  let from = clearance.from
+  let scans = (scanTime(s.elapsed) - clearance.scan) / timing.scanMs
+  let course = heading(f.from, f.to)
+  for (const to of waypoints) {
+    const legScans = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / reroute.unitsPerScan)
+    course = heading(from, to)
+    // Allocate whole scans to each leg so targets visit the fix before turning.
+    if (scans <= legScans)
+      return { position: interpolate(from, to, scans / legScans), heading: course }
+    scans -= legScans
+    from = to
+  }
+  return { position: from, heading: course }
+}
+
+export function position(f: Track, s: State): Point {
+  return trackVector(f, s).position
+}
+
 export function distanceToH40(p: Point) {
   const { from: a, to: b } = h40Boundary
   const dx = b[0] - a[0],
@@ -88,38 +128,42 @@ export function distanceToH40(p: Point) {
 }
 const dal = flights.find((f) => f.id === owner.handoff)!
 function scanEvents(s: State): State {
-  if (s.pvdStatus === 'none') {
-    if (pvdProjection.clipsSector67 && remainingNm(s.elapsed) <= pvdProjection.thresholdNm)
-      return { ...s, pending: 'pvd' }
-    return s
-  }
-  if (s.spawnedAt === null && s.elapsed >= timing.departureMs) return { ...s, spawnedAt: s.elapsed }
+  if (s.spawnedAt === null && s.elapsed >= timing.departureMs) s = { ...s, spawnedAt: s.elapsed }
+  if (
+    s.pvdStatus === 'none' &&
+    !s.pending.includes('pvd') &&
+    pvdProjection.clipsSector67 &&
+    remainingNm(s.elapsed) <= pvdProjection.thresholdNm
+  )
+    s = { ...s, pending: [...s.pending, 'pvd'] }
   if (
     s.spawnedAt !== null &&
     !s.routing.entered &&
+    !s.pending.includes('moa') &&
     s.elapsed >= s.spawnedAt + timing.moaLookaheadMs
   )
-    return { ...s, pending: 'moa' }
+    s = { ...s, pending: [...s.pending, 'moa'] }
   if (
-    s.routing.entered &&
     s.handoffStatus === 'none' &&
+    !s.pending.includes('handoff') &&
     s.elapsed >= timing.handoffEarliestMs &&
     distanceToH40(position(dal, s)) <= h40Boundary.triggerUnits
   )
-    return { ...s, pending: 'handoff' }
+    s = { ...s, pending: [...s.pending, 'handoff'] }
   return s
 }
 function advance(s: State, ms: number, oneEvent = false): State {
-  if (s.pending || !Number.isFinite(ms) || ms <= 0) return s
+  if (!Number.isFinite(ms) || ms <= 0) return s
   const goal = Math.min(s.elapsed + ms, timing.durationMs)
   while (s.elapsed < goal) {
     const nextScan = scanTime(s.elapsed) + timing.scanMs
     const elapsed = Math.min(goal, nextScan)
     const priorSpawn = s.spawnedAt
+    const priorPending = s.pending
     s = { ...s, elapsed }
     if (elapsed === nextScan) s = scanEvents(s)
-    if (s.pending || (oneEvent && priorSpawn !== s.spawnedAt)) break
-    if (elapsed === timing.durationMs) s = { ...s, mode: 'ended' }
+    if (elapsed === timing.durationMs) return { ...s, mode: 'ended' }
+    if (oneEvent && (priorSpawn !== s.spawnedAt || priorPending !== s.pending)) break
   }
   return s
 }
@@ -140,25 +184,37 @@ export function reducer(s: State, a: Action): State {
     case 'next':
       return s.mode === 'running' || s.mode === 'paused' ? advance(s, timing.durationMs, true) : s
     case 'open':
-      return s.pending === a.kind && owner[a.kind] === a.id ? { ...s, dialog: a.kind } : s
+      return !s.dialog && s.pending.includes(a.kind) && owner[a.kind] === a.id
+        ? { ...s, dialog: a.kind }
+        : s
     case 'openRoute':
-      return s.routing.entered && (!s.dialog || s.dialog === 'route')
-        ? { ...s, dialog: 'route' }
-        : s
+      return s.routing.entered && !s.routing.clearance && !s.dialog ? { ...s, dialog: 'route' } : s
     case 'acknowledgeRoute':
-      return s.dialog === 'route' && s.routing.entered
-        ? { ...s, dialog: null, routing: { ...s.routing, acknowledged: true } }
-        : s
+      if (s.dialog !== 'route' || !s.routing.entered || s.routing.clearance) return s
+      return {
+        ...s,
+        dialog: null,
+        routing: {
+          ...s.routing,
+          entered: reroute.finalized,
+          issued: reroute.finalized,
+          clearance: { from: position(departure, s), scan: scanTime(s.elapsed) },
+        },
+      }
     case 'close':
       return s.dialog === a.kind && owner[a.kind] === a.id ? { ...s, dialog: null } : s
     case 'yes': {
-      if (s.pending !== a.kind || s.dialog !== a.kind || owner[a.kind] !== a.id) return s
-      const closed = { ...s, pending: null, dialog: null }
+      if (!s.pending.includes(a.kind) || s.dialog !== a.kind || owner[a.kind] !== a.id) return s
+      const closed = {
+        ...s,
+        pending: s.pending.filter((notice) => notice !== a.kind),
+        dialog: null,
+      }
       if (a.kind === 'pvd') return { ...closed, pvdStatus: 'sentAwaitingApproval' }
       if (a.kind === 'handoff') return { ...closed, handoffStatus: 'initiatedAwaitingAcceptance' }
       return {
         ...closed,
-        routing: { ...s.routing, entered: reroute.prefix + reroute.embedded + reroute.suffix },
+        routing: { ...s.routing, entered: reroute.amendment },
       }
     }
   }
@@ -168,11 +224,11 @@ export function traffic(s: State) {
   const roster =
     s.spawnedAt === null ? flights : [...flights.slice(0, 2), departure, ...flights.slice(2)]
   return roster.map((flight) => {
-    const pending = s.pending
+    const advisory = s.pending.find((notice) => owner[notice] === flight.id)
     return {
       flight,
-      position: position(flight, s),
-      advisory: pending && owner[pending] === flight.id ? pending : undefined,
+      ...trackVector(flight, s),
+      advisory,
       pvd: flight.id === owner.pvd && s.pvdStatus === 'sentAwaitingApproval',
       handoff: flight.id === owner.handoff && s.handoffStatus === 'initiatedAwaitingAcceptance',
       entered: flight.id === departure.id ? s.routing.entered : null,

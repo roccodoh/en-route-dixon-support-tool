@@ -1,12 +1,12 @@
 import { memo } from 'react'
-import { h40Boundary } from '../simulation/config'
+import { h40Boundary, meridianWest, rerouteFixes } from '../simulation/config'
 
 // Digitized schematically from the Academy chart and the photographed scope.
 // Shared fixes are vertices of the drawn airways as well as symbol anchors.
 const fixes = {
   MHZ: [508, 579],
-  SQS: [472, 308],
-  IGB: [861, 294],
+  SQS: rerouteFixes.SQS,
+  IGB: rerouteFixes.IGB,
   MEI: [851, 582],
   MLU: [44, 549],
   GLH: [305, 291],
@@ -40,7 +40,7 @@ const fixes = {
   KJVW: [465, 611],
   TKH: [271, 619],
   KMCB: [458, 855],
-} satisfies Record<string, number[]>
+} satisfies Record<string, readonly number[]>
 
 const airways = [
   'M-20 546 L44 549 508 579 851 582 930 581', // V18
@@ -240,7 +240,7 @@ export const Airspace = memo(function Airspace() {
         <path className="inactive" d="M508 777L508 727 614 621 790 625 712 783Z">
           <title>Meridian 2 West</title>
         </path>
-        <path d="M548 334L882 325 876 381 884 434 899 482 802 544 765 542 722 551 561 532 553 481 548 459 554 426 546 405Z" />
+        <path d={`M${meridianWest.map((point) => point.join(' ')).join(' L')}Z`} />
         <text x="636" y="422">
           MERIDIAN 1 WEST
           <tspan x="636" dy="12">
