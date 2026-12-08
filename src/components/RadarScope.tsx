@@ -20,42 +20,37 @@ function DataBlock({ flight: f, position: [x, y], pvd, handoff }: Target) {
       transform={`translate(${x} ${y})`}
       aria-label={f.call + ' radar target'}
     >
+      <g transform={`translate(${dx} ${dy})`} className="block-underlay">
+        <rect x="-2" y="-14" width={handoff ? 83 : 71} height="51" />
+        <rect x="-2" y="37" width="44" height="17" />
+      </g>
       <g transform={`rotate(${vector})`} className="target-symbol">
         <path d="M-2 -3L3 0 -2 3 -4 0Z M3 0H11" />
         <path className="history" d="M-6 -3L-8 3M-10 -2.6L-12 2.6M-14 -2L-16 2" />
       </g>
       <path className="leader" d={`M0 0L${endX} ${endY}`} />
       <g transform={`translate(${dx} ${dy})`}>
-        <rect
-          className="block-underlay"
-          x="-2"
-          y="-14"
-          width={handoff ? 83 : 71}
-          height={handoff ? 68 : 51}
-        />
         <path className="bracket" d="M28 -14H-2V35" />
         {pvd && (
           <text className="p-marker" textAnchor="middle" x="29.4" y="-18">
             P
           </text>
         )}
-        <text className="block-call">{f.call}</text>
-        <text y={line}>
-          {f.altitude} {f.speed}
-        </text>
-        <text className="cid-line" y={2 * line}>
-          {f.cid}
-          {handoff ? '0-H40' : ''}
-        </text>
+        <g className="block-lines">
+          <text className="block-call">{f.call}</text>
+          <text y={line}>{f.altitude}</text>
+          <text className="cid-line" y={2 * line}>
+            {f.cid}
+            {handoff ? '0-H40' : ''}
+          </text>
+          <text className="destination" y={3 * line}>
+            {f.destination}
+          </text>
+        </g>
         {handoff && (
-          <>
-            <text className="r-marker" x="-6" textAnchor="end" y={2 * line}>
-              R
-            </text>
-            <text className="destination" y={3 * line}>
-              {f.destination}
-            </text>
-          </>
+          <text className="r-marker" x="-6" textAnchor="end" y={2 * line}>
+            R
+          </text>
         )}
       </g>
     </g>

@@ -2,7 +2,8 @@ import { departure, flights, h40Boundary, pvdProjection, reroute, timing } from 
 import type { Point, Track } from './config.ts'
 
 export type Notice = 'pvd' | 'moa' | 'handoff'
-export const owner = { pvd: 'aal', moa: 'n573', handoff: 'dal' } as const
+export type DialogKind = Notice | 'route'
+export const owner = { pvd: 'aal', moa: departure.id, handoff: 'dal', route: departure.id } as const
 type Decision = { kind: Notice; id: string }
 export interface State {
   mode: 'ready' | 'running' | 'paused' | 'ended'
@@ -10,10 +11,16 @@ export interface State {
   elapsed: number
   spawnedAt: number | null
   pending: Notice | null
-  dialog: Notice | null
+  dialog: DialogKind | null
   pvdStatus: 'none' | 'sentAwaitingApproval'
   handoffStatus: 'none' | 'initiatedAwaitingAcceptance'
-  routing: { filed: string; proposed: string; entered: string | null; issued: string }
+  routing: {
+    filed: string
+    proposed: string
+    entered: string | null
+    issued: string
+    acknowledged: boolean
+  }
 }
 export function initial(): State {
   return {
@@ -30,13 +37,16 @@ export function initial(): State {
       proposed: reroute.proposed,
       entered: null,
       issued: departure.filedRoute,
+      acknowledged: false,
     },
   }
 }
 export type Action =
   | { type: 'start' | 'pause' | 'resume' | 'reset' | 'next' | 'toggleSpeed' }
   | { type: 'tick'; ms: number }
-  | ({ type: 'open' | 'close' | 'yes' } & Decision)
+  | ({ type: 'open' | 'yes' } & Decision)
+  | { type: 'close'; kind: DialogKind; id: string }
+  | { type: 'openRoute' | 'acknowledgeRoute' }
 
 function interpolate(a: Point, b: Point, fraction: number): Point {
   const t = Math.max(0, Math.min(1, fraction))
@@ -131,6 +141,14 @@ export function reducer(s: State, a: Action): State {
       return s.mode === 'running' || s.mode === 'paused' ? advance(s, timing.durationMs, true) : s
     case 'open':
       return s.pending === a.kind && owner[a.kind] === a.id ? { ...s, dialog: a.kind } : s
+    case 'openRoute':
+      return s.routing.entered && (!s.dialog || s.dialog === 'route')
+        ? { ...s, dialog: 'route' }
+        : s
+    case 'acknowledgeRoute':
+      return s.dialog === 'route' && s.routing.entered
+        ? { ...s, dialog: null, routing: { ...s.routing, acknowledged: true } }
+        : s
     case 'close':
       return s.dialog === a.kind && owner[a.kind] === a.id ? { ...s, dialog: null } : s
     case 'yes': {

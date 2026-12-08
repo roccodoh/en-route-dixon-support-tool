@@ -50,6 +50,10 @@ The timer measures active simulation time. Toggle **2× speed** to run a three-s
 | 02:15 | DAL452 approaches the southwest H40 segment after the route entry. | The advisory disappears. The third radar line becomes `3150-H40`, with an external R on its left. KIAH appears on the next line. H40 acceptance remains pending. |
 | 03:00 | The clock stops. | All resulting indications remain available until Reset. |
 
+After the MOA amendment, click the teal bracketed segment to open **Send/Acknowledge Route**. **OK** records acknowledgment of the entered route in the simulation. **Cancel** or **Escape** dismisses the popup. The issued route and flight path continue as before, and the handoff can proceed without acknowledgment.
+
+All visible radar tracks show the call sign, three-digit altitude, CID and destination, using the same aircraft data as the ACL. DAL452 displays KIAH before and after confirmation, with the handoff suffix and external R added on confirmation.
+
 See the [presenter cheat sheet](PRESENTER.md) for a short walkthrough.
 
 ## Simulation assumptions and limitations
@@ -58,7 +62,7 @@ See the [presenter cheat sheet](PRESENTER.md) for a short walkthrough.
 - AAL123 is scripted westbound toward F30 at an illustrative 14,000 feet. Its projected path is flagged for a Sector 67 clip. The exercise starts at 36 synthetic NM and subtracts 1.6 per three-second scan. After ten scans, 20 remain. At 4 remaining it holds short of the illustrated boundary for the rest of the exercise. This path-progress relationship is independent of map scale and displayed ground speed. Verbal coordination and receiving-controller approval still apply.
 - N573MD represents an already airborne KJAN departure. The supplied chart gives Meridian 1 West from 8,000 feet MSL up to but excluding FL180. The scenario assumes an active area and a routing issue at 10,000 feet on the supplied V245/IGB plan. The alternative via SQS is a scripted recommendation. YES records an entered route. The issued route stays original. The aircraft advances via MHZ toward the area's southwestern edge and stops short. Pilot clearance issuance is outside the demonstration.
 - DAL452 starts at a fixed southwestern position and moves southwesterly. The handoff requires the entered MOA amendment, the configured earliest time and proximity to the H40 boundary segment. Its proximity threshold of 28 drawing units is a visual staging parameter. Its stored CID remains 315, and its stored destination is KIAH from initialization. Initiation leaves the receiving controller's decision outstanding.
-- Five background aircraft provide stable, synchronized context. Types, codes, altitudes, speeds, CIDs other than DAL452's, status cells, clock epoch and altimeter values are illustrative. EDST toolbar fields and the cropped surrounding panes are display chrome. Only presenter controls, the divider, advisories and dialog controls are interactive.
+- Five background aircraft provide stable, synchronized context. Types, codes, altitudes, speeds, CIDs other than DAL452's, status cells, clock epoch and altimeter values are illustrative. EDST toolbar fields and the cropped surrounding panes are display chrome. Presenter controls, the divider, advisories, the bracketed route amendment, and dialog controls are interactive.
 - The SOP and ZAE LOAs were absent from the supplied package. Vertical ownership, procedural applicability and example routes remain unverified. No operational route validation, clearances, transfers, external coordination, live data feeds, trained model or safety-performance measurements are included. Controller review is central to the exercise.
 - The native FAA font and adaptation files were unavailable. Droid Sans Mono Slashed gives both DOM text and SVG text a diagonal zero and a distinct capital O while preserving ordinary ASCII identifiers. The purple, pending yellow and amendment teal are project-specified demonstration colors.
 

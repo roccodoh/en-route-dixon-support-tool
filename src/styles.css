@@ -446,6 +446,18 @@ tbody tr.posted {
 }
 .amendment {
   color: var(--teal);
+  font-weight: inherit;
+  border: 0;
+  padding: 0;
+  background: none;
+}
+.amendment:hover,
+.amendment:focus-visible {
+  text-decoration: underline;
+}
+.route:has(.amendment:focus-visible) {
+  outline: 1px solid var(--teal);
+  outline-offset: -1px;
 }
 footer {
   min-height: 55px;
@@ -777,6 +789,24 @@ tr[data-row='n84'] {
 }
 .responses button {
   min-width: 5ch;
+}
+
+.route-dialog {
+  width: 30ch;
+  background: #0a141e;
+}
+.route-dialog .dialog-title {
+  height: 1.15em;
+  background: #25eaca;
+}
+.route-dialog .dialog-id {
+  padding: 0.5em 0;
+}
+.route-dialog .responses {
+  padding: 0.35em 0.6em 0.5em;
+}
+.route-dialog .responses button {
+  min-width: 7ch;
 }
 
 footer button[aria-pressed='true'] {

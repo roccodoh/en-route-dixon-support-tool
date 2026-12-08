@@ -9,12 +9,18 @@ export interface Listing {
   entered?: string | null
 }
 
-function RouteText({ route }: { route: string }) {
+function RouteText({ route, onAmendment }: { route: string; onAmendment: () => void }) {
   return route.split(/(\[[^\]]+\])/).map((part, index) =>
     part.startsWith('[') ? (
-      <span className="amendment" key={index}>
+      <button
+        type="button"
+        className="amendment"
+        key={index}
+        onClick={onAmendment}
+        aria-haspopup="dialog"
+      >
         {part}
-      </span>
+      </button>
     ) : (
       part
     ),
@@ -96,11 +102,13 @@ export function AircraftList({
   rows,
   clock,
   onOpen,
+  onOpenRoute,
   children,
 }: {
   rows: Listing[]
   clock: string
   onOpen: (kind: Notice) => void
+  onOpenRoute: () => void
   children?: ReactNode
 }) {
   return (
@@ -187,7 +195,7 @@ export function AircraftList({
                   <td>{f.code}</td>
                   <td>/</td>
                   <td className="route">
-                    <RouteText route={entered ?? f.filedRoute} />
+                    <RouteText route={entered ?? f.filedRoute} onAmendment={onOpenRoute} />
                   </td>
                 </tr>
               ))}

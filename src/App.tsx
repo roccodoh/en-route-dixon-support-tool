@@ -90,12 +90,17 @@ export default function App() {
           rows={rows}
           clock={clock}
           onOpen={(kind) => dispatch({ type: 'open', kind, id: owner[kind] })}
+          onOpenRoute={() => dispatch({ type: 'openRoute' })}
         >
           {kind && focusFlight && (
             <AdvisoryDialog
               kind={kind}
               flight={focusFlight}
-              yes={() => dispatch({ type: 'yes', kind, id: focusFlight.id })}
+              confirm={() =>
+                dispatch(kind === 'route' ? { type: 'acknowledgeRoute' } : {
+                  type: 'yes', kind, id: focusFlight.id,
+                })
+              }
               close={() => dispatch({ type: 'close', kind, id: focusFlight.id })}
             />
           )}

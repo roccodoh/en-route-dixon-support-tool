@@ -124,6 +124,30 @@ test('entered routing is distinct from filed and issued plan and does not turn t
     )
   assert.deepEqual(track(s, 'dal'), track(amended, 'dal'))
 })
+test('route acknowledgment records the entered amendment independently of the issued route and handoff', () => {
+  const amended = accept(moa())
+  const open = (s) => run(s, { type: 'openRoute' })
+  const acknowledge = (s) => run(s, { type: 'acknowledgeRoute' })
+  const beforeEntry = moa()
+  assert.equal(open(beforeEntry), beforeEntry)
+  assert.equal(acknowledge(amended), amended)
+  const dialog = open(amended)
+  assert.equal(dialog.dialog, 'route')
+  assert.deepEqual(decide(dialog, 'close', 'route'), amended)
+  const approaching = next(dialog)
+  assert.equal(approaching.pending, 'handoff')
+  assert.equal(approaching.elapsed, 135000)
+  const acknowledged = acknowledge(approaching)
+  assert.deepEqual(acknowledged, {
+    ...approaching,
+    dialog: null,
+    routing: { ...amended.routing, acknowledged: true },
+  })
+  assert.deepEqual(position(departure, acknowledged), position(departure, approaching))
+  assert.equal(acknowledge(acknowledged), acknowledged)
+  assert.deepEqual(run(acknowledged, { type: 'reset' }), initial())
+})
+
 test('H40 requires amendment and approach to southwestern segment', () => {
   const s = accept(moa()),
     before = tick(s, 57000),
@@ -197,7 +221,10 @@ test('2× playback scales wall time while scans, event gates and reset use simul
   const fast = run(tick(start(), 500), { type: 'toggleSpeed' })
   assert.equal(fast.speed, 2)
   assert.deepEqual(track(tick(fast, 1249), 'aal').position, track(start(), 'aal').position)
-  assert.deepEqual(track(tick(fast, 1250), 'aal').position, track(tick(start(), 3000), 'aal').position)
+  assert.deepEqual(
+    track(tick(fast, 1250), 'aal').position,
+    track(tick(start(), 3000), 'aal').position,
+  )
   const pending = tick(fast, 14750)
   assert.equal(pending.elapsed, 30000)
   assert.equal(pending.pending, 'pvd')

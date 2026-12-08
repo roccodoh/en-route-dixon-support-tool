@@ -246,6 +246,7 @@ export const Airspace = memo(function Airspace() {
           <tspan x="636" dy="12">
             ACTIVE
           </tspan>
+          <tspan x="636" dy="12">80B180</tspan>
         </text>
       </g>
       <g className="fixes">

@@ -5,6 +5,16 @@ import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 
 const base = process.env.PREVIEW_BASE ?? '/EnRouteDixonSupportTool/'
+const roster = {
+  aal: ['AAL123', '140', '247', 'KABQ', 'KATL./.MHZ.J4-20.EIC..KABQ'],
+  n84: ['N84KT', '090', '528', 'KATL', 'KABQ./.KGLH..SQS..IGB..KATL'],
+  n573: ['N573MD', '100', '573', 'KCBM', 'KJAN./.MHZ.V245.IGB..KCBM'],
+  dal: ['DAL452', '160', '315', 'KIAH', 'KJAN./.MHZ..HEZ..KIAH'],
+  n61: ['N61CF', '070', '186', 'KJAN', 'KMLU.V18.MHZ..KJAN'],
+  skw: ['SKW381', '150', '693', 'KHOU', 'KLIT./.MEI.V18..MHZ..MCB..KHOU'],
+  n73: ['N73PW', '120', '402', 'KKCI', 'KHOU./.MCB.V9..MHZ..SQS..KKCI'],
+  fft: ['FFT782', '170', '851', 'KABQ', 'KLIT./.IGB.J52.SQS..GLH..KABQ'],
+}
 let browser, server, origin
 before(async () => {
   server = await preview({ base, preview: { host: '127.0.0.1', port: 0, open: false } })
@@ -61,6 +71,21 @@ for (const [width, height] of [
       const dir = 'screenshots/' + width + 'x' + height
       await mkdir(dir, { recursive: true })
       const shot = (name) => page.screenshot({ path: dir + '/' + name + '.png' })
+      async function checkRoster(departed) {
+        const expectedCount = departed ? 8 : 7
+        assert.equal(await page.locator('[data-track]').count(), expectedCount)
+        assert.equal(await page.locator('[data-row]').count(), expectedCount)
+        for (const [id, [call, altitude, cid, destination, filedRoute]] of Object.entries(roster)) {
+          if (id === 'n573' && !departed) continue
+          const block = scope(id).locator('.block-lines > text')
+          assert.deepEqual(await block.allTextContents(), [call, altitude, cid, destination])
+          assert.equal(await row(id).locator('td').nth(5).textContent(), altitude)
+          assert.equal(await row(id).locator('.cid').textContent(), cid)
+          assert.ok((await row(id).locator('td').nth(1).textContent()).includes(call))
+          assert.equal(await row(id).locator('.route').textContent(), filedRoute)
+          assert.ok(filedRoute.endsWith(destination))
+        }
+      }
       async function checkFit() {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
         const bad = await page.locator('.acl-window td,.acl-window th,.tool').evaluateAll((nodes) =>
@@ -77,6 +102,28 @@ for (const [width, height] of [
             .map((e) => e.textContent),
         )
         assert.deepEqual(bad, [])
+        const overlaps = await page.locator('.radar .block-lines').evaluateAll((blocks) => {
+          const bounds = blocks.map((block) => block.getBoundingClientRect())
+          const pairs = []
+          for (const [i, first] of bounds.entries()) {
+            for (let j = i + 1; j < bounds.length; j++) {
+              const second = bounds[j]
+              if (
+                first.left < second.right &&
+                second.left < first.right &&
+                first.top < second.bottom &&
+                second.top < first.bottom
+              ) {
+                pairs.push([
+                  blocks[i].firstElementChild.textContent,
+                  blocks[j].firstElementChild.textContent,
+                ])
+              }
+            }
+          }
+          return pairs
+        })
+        assert.deepEqual(overlaps, [])
         assert.ok(await row('aal').locator('.route').isVisible())
       }
       async function checkPopup() {
@@ -115,9 +162,11 @@ for (const [width, height] of [
         await label(kind).click()
       }
       assert.equal(await page.title(), 'En Route Dixon Support Tool')
-      assert.equal(await page.getByRole('heading', {level: 1}).textContent(),
-        'Enhancing En Route Air Traffic Control Through Artificial Intelligence')
-      assert.equal(await page.getByText('En Route Dixon Support Tool', {exact:true}).count(), 1)
+      assert.equal(
+        await page.getByRole('heading', { level: 1 }).textContent(),
+        'Enhancing En Route Air Traffic Control Through Artificial Intelligence',
+      )
+      assert.equal(await page.getByText('En Route Dixon Support Tool', { exact: true }).count(), 1)
       await page.clock.runFor(4000)
       assert.equal(await scope('aal').count(), 0)
       await shot('00-introduction')
@@ -142,6 +191,8 @@ for (const [width, height] of [
         'Route',
       ])
       await checkFit()
+      await checkRoster(false)
+      assert.equal(await page.locator('.radar .military text tspan').last().textContent(), '80B180')
       await shot('01-initial')
       assert.ok(
         await page.evaluate(
@@ -171,7 +222,10 @@ for (const [width, height] of [
       await page.clock.runFor(13500)
       assert.equal(await timer.textContent(), '00:30 / 03:00')
       assert.equal(await dlg.count(), 0)
-      assert.equal(await row('aal').getByRole('button', {name:'[PVD 67]', exact:true}).count(), 1)
+      assert.equal(
+        await row('aal').getByRole('button', { name: '[PVD 67]', exact: true }).count(),
+        1,
+      )
       await page.clock.runFor(6000)
       assert.equal(await dlg.count(), 0)
       assert.equal(await timer.textContent(), '00:30 / 03:00')
@@ -198,7 +252,8 @@ for (const [width, height] of [
       assert.equal(await timer.textContent(), '01:00 / 03:00')
       assert.equal(await row('n573').locator('.route').textContent(), 'KJAN./.MHZ.V245.IGB..KCBM')
       assert.equal(await row('n573').locator('td').nth(5).textContent(), '100')
-      assert.equal(await scope('n573').count(), 1)
+      await checkRoster(true)
+      await checkFit()
       await next()
       assert.equal(await dlg.count(), 0)
       await label('moa').click()
@@ -224,6 +279,31 @@ for (const [width, height] of [
       assert.equal(await css(route, 'color'), 'rgb(230, 233, 223)')
       await checkFit()
       await shot('04-moa-amended')
+      const amendment = route.getByRole('button', { name: '[MHZ..SQS..IGB]', exact: true })
+      await amendment.click()
+      assert.equal(await dlg.getAttribute('class'), 'dialog route-dialog')
+      assert.equal(await dlg.locator('.dialog-id').textContent(), '573 N573MD')
+      assert.equal(await dlg.getByText('Send/Acknowledge Route').count(), 1)
+      const routeBox = await amendment.boundingBox()
+      const dialogBox = await dlg.boundingBox()
+      assert.ok(dialogBox.x <= routeBox.x && dialogBox.x + dialogBox.width >= routeBox.x)
+      assert.ok(dialogBox.y >= routeBox.y + routeBox.height)
+      await shot('06-route-acknowledgment')
+      await page.clock.runFor(3000)
+      assert.equal(await timer.textContent(), '01:18 / 03:00')
+      assert.notEqual(await pos('n573'), oldPos)
+      const beforeAcknowledgment = await pos('n573')
+      await btn('Cancel').click()
+      assert.equal(await dlg.count(), 0)
+      assert.equal(await amendment.evaluate((el) => el === document.activeElement), true)
+      await page.keyboard.press('Enter')
+      await page.keyboard.press('Escape')
+      assert.equal(await dlg.count(), 0)
+      await amendment.click()
+      await btn('OK').click()
+      assert.equal(await dlg.count(), 0)
+      assert.equal(await pos('n573'), beforeAcknowledgment)
+      assert.equal(await route.textContent(), 'KJAN./.[MHZ..SQS..IGB]..KCBM')
       await next()
       assert.equal(await timer.textContent(), '02:15 / 03:00')
       assert.equal(await dlg.count(), 0)
@@ -232,11 +312,18 @@ for (const [width, height] of [
       await dismissPaths('handoff')
       const dal = scope('dal')
       assert.equal(await dal.locator('.cid-line').textContent(), '315')
-      assert.equal(await dal.locator('.r-marker,.destination').count(), 0)
+      assert.equal(await dal.locator('.r-marker').count(), 0)
+      assert.equal(await dal.locator('.destination').textContent(), 'KIAH')
       await btn('YES').click()
       assert.equal(await label('handoff').count(), 0)
       assert.equal(await dal.locator('.cid-line').textContent(), '3150-H40')
-      assert.equal(await dal.locator('.destination').textContent(), 'KIAH')
+      assert.deepEqual(await dal.locator('.block-lines > text').allTextContents(), [
+        'DAL452',
+        '160',
+        '3150-H40',
+        'KIAH',
+      ])
+      await checkFit()
       const r = dal.locator('.r-marker'),
         cid = dal.locator('.cid-line')
       assert.equal(await row('dal').evaluate((e) => document.activeElement === e), true)
@@ -264,11 +351,10 @@ for (const [width, height] of [
       assert.equal(await pos('aal'), originPos)
       assert.equal(await scope('n573').count(), 0)
       assert.equal(
-        await page
-          .locator('.destination,.r-marker,.p-marker,.sent,.notice,.dialog,.amendment')
-          .count(),
+        await page.locator('.r-marker,.p-marker,.sent,.notice,.dialog,.amendment').count(),
         0,
       )
+      await checkRoster(false)
       assert.equal(await timer.textContent(), '00:00 / 03:00')
       await page.clock.runFor(9000)
       assert.equal(await pos('aal'), originPos)
